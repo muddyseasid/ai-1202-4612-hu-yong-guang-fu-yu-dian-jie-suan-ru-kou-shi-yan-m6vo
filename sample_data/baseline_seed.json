@@ -192,5 +192,63 @@
       "zone": "",
       "subject_id": "meter-0001"
     }
+  },
+  "experiment": {
+    "layers": [
+      {
+        "layer": "price_display",
+        "domain": "settle_entry",
+        "treatment_pct": 50,
+        "traffic_pct": 50,
+        "min_first_batch": 3,
+        "status": "active",
+        "salt": "slr-exp-v1"
+      },
+      {
+        "layer": "subsidy_check",
+        "domain": "settle_entry",
+        "treatment_pct": 50,
+        "traffic_pct": 50,
+        "min_first_batch": 6,
+        "status": "active",
+        "salt": "slr-exp-v1"
+      },
+      {
+        "layer": "bill_wordage",
+        "domain": "copy_domain",
+        "treatment_pct": 50,
+        "traffic_pct": 100,
+        "min_first_batch": 0,
+        "status": "active",
+        "salt": "slr-exp-v1"
+      }
+    ],
+    "households": [
+      "meter-7041",
+      "meter-7042",
+      "meter-7043",
+      "meter-7044",
+      "meter-7045",
+      "meter-7046",
+      "meter-7047",
+      "meter-7048"
+    ],
+    "pre_enrollments": [
+      {
+        "subject_id": "meter-7041",
+        "layer": "price_display",
+        "arm": "treatment"
+      },
+      {
+        "subject_id": "meter-7042",
+        "layer": "price_display",
+        "arm": "control"
+      },
+      {
+        "subject_id": "meter-7043",
+        "layer": "price_display",
+        "arm": "treatment"
+      }
+    ]
   }
 }

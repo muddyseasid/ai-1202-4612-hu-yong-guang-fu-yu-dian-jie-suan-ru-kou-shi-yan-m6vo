@@ -97,6 +97,7 @@ class RebateRouterPipeline:
                 bundle.slr_tel_gen,
                 at,
                 export_receipt_path,
+                slr_exp_gen=self.slr_ranker.current_slr_exp_gen(),
             )
             plan_data = plan.serialize_slr_plan()
             return {
@@ -109,6 +110,7 @@ class RebateRouterPipeline:
                 "breaker_tripped": plan_data["breaker_tripped"],
                 "breaker_reason": plan_data["breaker_reason"],
                 "grounded_answer": plan_data["grounded_answer"],
+                "experiment": plan_data["experiment"],
                 "query_analysis": parsed.serialize_slr_query(),
                 "visibility": visibility.serialize_slr_visibility(),
                 "recall": recall_res.serialize_slr_recall(),
@@ -177,6 +179,27 @@ class RebateRouterPipeline:
     def reset_slr_breaker(self, at: str) -> Dict[str, Any]:
         with self.slr_lock:
             return self.slr_ranker.reset_slr_breaker(at)
+
+    def read_slr_experiment(self) -> Dict[str, Any]:
+        """汇总实验层规则、户号入组台账与首批样本缺口投影。"""
+        with self.slr_lock:
+            cfg = self.slr_ranker.load_slr_layer_config()
+            assignments = self.slr_ranker.list_slr_assignments()
+            return {
+                "service": "solarrebate",
+                "configured": cfg is not None,
+                "experiment_generation": self.slr_ranker.current_slr_exp_gen(),
+                "config": cfg.serialize_slr_config() if cfg is not None else None,
+                "assignments": [a.serialize_slr_assignment() for a in assignments],
+                "sample_projection": [p.serialize_slr_projection() for p in self.slr_ranker.project_slr_samples()],
+            }
+
+    def configure_slr_experiment(self, payload: Dict[str, Any], at: str) -> Dict[str, Any]:
+        """发布新的实验层/冲突域规则；内容变化推进 experiment 世代并作废旧回执。"""
+        with self.slr_lock:
+            result = self.slr_ranker.configure_slr_layers(payload, at)
+            result["experiment_generation"] = self.slr_ranker.current_slr_exp_gen()
+            return result
 
     def verify_slr_receipt(self, receipt_id: str) -> Dict[str, Any]:
         with self.slr_lock:

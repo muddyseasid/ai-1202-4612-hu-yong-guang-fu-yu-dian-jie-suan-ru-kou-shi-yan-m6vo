@@ -8,6 +8,7 @@ class TariffGuideEditionVector:
     slr_cat_g: int
     slr_res_g: int
     slr_tel_g: int
+    slr_exp_g: int = 1
 
     def serialize_slr_editions(self) -> Dict[str, int]:
         return {
@@ -15,6 +16,7 @@ class TariffGuideEditionVector:
             "catalog": self.slr_cat_g,
             "restriction": self.slr_res_g,
             "telemetry": self.slr_tel_g,
+            "experiment": self.slr_exp_g,
         }
 
 

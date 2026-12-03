@@ -21,6 +21,9 @@ def slr_build_receipt_id(slr_at: str, rebate_query: str, slr_dig: str) -> str:
     return "SPL-" + hashlib.sha256(slr_seed.encode("utf-8")).hexdigest()[:12].upper()
 
 
+SLR_EDITION_SLOT_NAMES = ("lexicon", "catalog", "restriction", "telemetry", "experiment")
+
+
 def slr_compare_editions(
     slr_receipt_id: str,
     slr_bound: TariffGuideEditionVector,
@@ -28,7 +31,9 @@ def slr_compare_editions(
 ) -> TariffGuideReceiptCheck:
     slr_bm = slr_bound.serialize_slr_editions()
     slr_lm = slr_live.serialize_slr_editions()
-    slr_diffs: List[str] = [sl for sl in ("lexicon", "catalog", "restriction", "telemetry") if slr_bm[sl] != slr_lm[sl]]
+    slr_diffs: List[str] = [
+        sl for sl in SLR_EDITION_SLOT_NAMES if int(slr_bm.get(sl, 1)) != int(slr_lm.get(sl, 1))
+    ]
     if slr_diffs:
         return TariffGuideReceiptCheck(
             slr_receipt_id=slr_receipt_id,

@@ -33,6 +33,7 @@ class TariffGuideAuditService:
             slr_cat_g=slr_vals.get("catalog", 1),
             slr_res_g=slr_vals.get("restriction", 1),
             slr_tel_g=slr_vals.get("telemetry", 1),
+            slr_exp_g=slr_vals.get("experiment", 1),
         )
 
     def issue_slr_receipt(
@@ -44,12 +45,14 @@ class TariffGuideAuditService:
         slr_tel_gen: int,
         slr_at: str,
         slr_export: Optional[Path] = None,
+        slr_exp_gen: Optional[int] = None,
     ) -> SplitReceipt:
         slr_editions = TariffGuideEditionVector(
             slr_lex_g=slr_parsed.slr_lex_gen,
             slr_cat_g=slr_cat_gen,
             slr_res_g=slr_vis.slr_rest_gen,
             slr_tel_g=slr_tel_gen,
+            slr_exp_g=int(slr_exp_gen) if slr_exp_gen is not None else self.read_slr_editions().slr_exp_g,
         )
         slr_iids = tuple(e.plan_id for e in slr_plan.slr_entries)
         slr_dig = slr_compute_edition_digest(slr_editions, slr_iids, slr_plan.slr_outcome_code)
@@ -103,6 +106,7 @@ class TariffGuideAuditService:
                 slr_cat_g=int(slr_ed["catalog"]),
                 slr_res_g=int(slr_ed["restriction"]),
                 slr_tel_g=int(slr_ed["telemetry"]),
+                slr_exp_g=int(slr_ed.get("experiment", 1)),
             ),
             slr_edition_digest=slr_row[5],
             slr_item_ids=tuple(json.loads(slr_row[6])),

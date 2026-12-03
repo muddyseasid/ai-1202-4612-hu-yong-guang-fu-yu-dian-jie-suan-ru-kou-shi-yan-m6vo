@@ -31,6 +31,8 @@ SLR_ROUTES: Tuple[Dict[str, str], ...] = (
     {"method": "POST", "path": "/api/v1/telemetry", "summary": "写入双时点遥测或实验指标读数"},
     {"method": "POST", "path": "/api/v1/breaker/trip", "summary": "手工触发保护熔断"},
     {"method": "POST", "path": "/api/v1/breaker/reset", "summary": "重置保护熔断开关"},
+    {"method": "GET", "path": "/api/v1/experiment", "summary": "查询实验层规则、户号入组与首批样本缺口投影"},
+    {"method": "POST", "path": "/api/v1/experiment/layers", "summary": "发布实验层/冲突域规则并推进 experiment 世代"},
     {"method": "GET", "path": "/api/v1/receipts/<receipt_id>", "summary": "核验历史回执是否仍与在线世代一致"},
     {"method": "POST", "path": "/api/v1/receipts/<receipt_id>/feedback", "summary": "提交绑定回执的业务反馈（陈旧回执返回 409）"},
 )
@@ -129,6 +131,10 @@ class TariffGuideRequestHandler(BaseHTTPRequestHandler):
                 HTTPStatus.OK,
                 {"rebates": self._pipe.list_slr_catalog_items()},
             )
+            return
+
+        if route == "/api/v1/experiment":
+            self._send_slr_json(HTTPStatus.OK, self._pipe.read_slr_experiment())
             return
 
         if route == "/api/v1/rebates":
@@ -253,6 +259,11 @@ class TariffGuideRequestHandler(BaseHTTPRequestHandler):
 
             if route == "/api/v1/breaker/reset":
                 res = self._pipe.reset_slr_breaker(at=at)
+                self._send_slr_json(HTTPStatus.OK, res)
+                return
+
+            if route == "/api/v1/experiment/layers":
+                res = self._pipe.configure_slr_experiment(body, at=at)
                 self._send_slr_json(HTTPStatus.OK, res)
                 return
 

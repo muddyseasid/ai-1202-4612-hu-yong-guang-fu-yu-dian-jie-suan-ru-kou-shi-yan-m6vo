@@ -10,6 +10,15 @@ from typing import Any, Dict, Optional
 DEFAULT_SLR_SEED_REL = Path("sample_data/baseline_seed.json")
 DEFAULT_SLR_DIRTY_REL = Path("sample_data/dirty_scenario.json")
 
+# 与 tariff_catalog.plan_editions.slr_validate_stage_rows 相同的标准字段集：
+# 种子导入与目录发布对同一方案行产出一致的 extra_meta（含 arm/layer 绑定）。
+_SLR_SEED_STD_KEYS = {
+    "plan_id", "item_id", "title", "rebate_title", "grid_county", "zone",
+    "spec_code", "code", "tags", "settle_error_rate", "base_metric",
+    "slr_base_score", "base_score", "exposure_pos", "is_new",
+    "window_start", "window_end", "extra_meta",
+}
+
 
 def locate_slr_asset(rel_path: Path) -> Path:
     """从当前工作目录或包上级目录定位样例 JSON 文件。"""
@@ -58,9 +67,10 @@ def load_slr_baseline_seed(
                 "slr_telemetry_feed",
                 "slr_issued_receipts",
                 "slr_runtime_state",
+                "slr_household_assignments",
             ):
                 conn.execute(f"DELETE FROM {tbl}")
-            for slot in ("lexicon", "catalog", "restriction", "telemetry"):
+            for slot in ("lexicon", "catalog", "restriction", "telemetry", "experiment"):
                 conn.execute(
                     "INSERT OR REPLACE INTO slr_edition_ledger (slr_domain_slot, slr_generation, slr_updated_at) VALUES (?, ?, ?)",
                     (slot, 1, init_at),
@@ -84,7 +94,10 @@ def load_slr_baseline_seed(
 
         snapshot_items = []
         for row in payload.get("items", []):
-            extra = dict(row.get("extra_meta", {}))
+            extra = dict(row.get("extra_meta", {})) if isinstance(row.get("extra_meta"), dict) else {}
+            for slr_mk, slr_mv in row.items():
+                if slr_mk not in _SLR_SEED_STD_KEYS:
+                    extra[slr_mk] = slr_mv
             tags = list(row.get("tags", []))
             conn.execute(
                 "INSERT OR REPLACE INTO slr_active_rebates "
@@ -176,6 +189,58 @@ def load_slr_baseline_seed(
             ("slr_telemetry_schema", "v2", init_at),
         )
 
+        exp_payload = payload.get("experiment", {})
+        exp_layers = list(exp_payload.get("layers", []))
+        exp_households = sorted(str(h).strip() for h in exp_payload.get("households", []) if str(h).strip())
+        exp_pre = list(exp_payload.get("pre_enrollments", []))
+        if exp_layers:
+            slr_has_cfg = conn.execute(
+                "SELECT 1 FROM slr_runtime_state WHERE slr_state_key = ?",
+                ("slr_experiment_layers",),
+            ).fetchone()
+            if slr_has_cfg is None:
+                slr_cfg_doc = {
+                    "version": 1,
+                    "updated_at": init_at,
+                    "layers": [
+                        {
+                            "layer": str(ly["layer"]),
+                            "domain": str(ly["domain"]),
+                            "treatment_pct": int(ly.get("treatment_pct", 50)),
+                            "traffic_pct": int(ly.get("traffic_pct", 50)),
+                            "min_first_batch": int(ly.get("min_first_batch", 0)),
+                            "status": str(ly.get("status", "active")),
+                            "salt": str(ly.get("salt", "slr-exp-v1")),
+                        }
+                        for ly in exp_layers
+                    ],
+                    "households": exp_households,
+                }
+                conn.execute(
+                    "INSERT INTO slr_runtime_state (slr_state_key, slr_state_json, slr_updated_at) VALUES (?, ?, ?)",
+                    ("slr_experiment_layers", json.dumps(slr_cfg_doc, ensure_ascii=False), init_at),
+                )
+            layer_domain = {str(ly["layer"]): str(ly["domain"]) for ly in exp_layers}
+            for enr in exp_pre:
+                sid = str(enr.get("subject_id", "")).strip()
+                lyr = str(enr.get("layer", "")).strip()
+                if not sid or lyr not in layer_domain:
+                    continue
+                conn.execute(
+                    "INSERT OR IGNORE INTO slr_household_assignments "
+                    "(slr_subject_id, slr_domain, slr_layer, slr_arm, slr_config_version, slr_source, slr_assigned_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        sid,
+                        layer_domain[lyr],
+                        lyr,
+                        str(enr.get("arm", "control")).strip() or "control",
+                        1,
+                        "pre_enrolled",
+                        init_at,
+                    ),
+                )
+
     return {
         "seeded": True,
         "lexicon_count": len(payload.get("lexicon", [])),
@@ -183,4 +248,6 @@ def load_slr_baseline_seed(
         "restriction_count": len(payload.get("restrictions", [])),
         "telemetry_count": len(payload.get("telemetry", [])),
         "grant_count": len(payload.get("grants", [])),
+        "experiment_layer_count": len(payload.get("experiment", {}).get("layers", [])),
+        "pre_enrollment_count": len(payload.get("experiment", {}).get("pre_enrollments", [])),
     }

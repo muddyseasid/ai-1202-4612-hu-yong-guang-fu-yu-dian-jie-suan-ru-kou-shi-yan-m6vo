@@ -93,6 +93,12 @@ def build_slr_parser() -> argparse.ArgumentParser:
     p_fb.add_argument("--note", default="cli_confirmed", help="反馈备注")
     p_fb.add_argument("--at", default="2026-12-02T11:15:00Z", help="反馈时间戳")
 
+    sub.add_parser("experiment-status", help="输出实验层规则、户号入组台账与首批样本缺口投影")
+
+    p_exp = sub.add_parser("configure-experiment", help="发布实验层/冲突域规则（内容变化作废旧引导回执）")
+    p_exp.add_argument("--input", required=True, help="实验层规则 JSON 文件路径")
+    p_exp.add_argument("--at", default="2026-12-02T11:20:00Z", help="操作时间戳")
+
     return parser
 
 
@@ -214,6 +220,15 @@ def run_slr_cli(argv: Optional[Sequence[str]] = None) -> int:
 
         if ns.command == "feedback":
             _print_slr_json(pipe.submit_slr_feedback(ns.receipt_id, ns.note, ns.at))
+            return 0
+
+        if ns.command == "experiment-status":
+            _print_slr_json(pipe.read_slr_experiment())
+            return 0
+
+        if ns.command == "configure-experiment":
+            exp_payload = json.loads(Path(ns.input).read_text(encoding="utf-8"))
+            _print_slr_json(pipe.configure_slr_experiment(exp_payload, ns.at))
             return 0
 
         return 2

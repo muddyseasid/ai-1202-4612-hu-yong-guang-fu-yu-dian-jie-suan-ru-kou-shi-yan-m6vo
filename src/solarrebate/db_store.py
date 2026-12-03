@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 DEFAULT_SLR_DB_REL = Path("data/solarrebate_ledger.sqlite3")
-SLR_EDITION_SLOTS: Tuple[str, ...] = ("lexicon", "catalog", "restriction", "telemetry")
+SLR_EDITION_SLOTS: Tuple[str, ...] = ("lexicon", "catalog", "restriction", "telemetry", "experiment")
 
 
 def resolve_slr_db_path(explicit_path: Optional[str] = None) -> Path:
@@ -20,7 +20,7 @@ def resolve_slr_db_path(explicit_path: Optional[str] = None) -> Path:
 
 
 def _build_slr_schema_statements() -> Tuple[str, ...]:
-    """构造户用光伏余电结算入口实验所需的 9 张业务与版本台账表 DDL。"""
+    """构造户用光伏余电结算入口实验所需的 10 张业务与版本台账表 DDL。"""
     return (
         """
         CREATE TABLE IF NOT EXISTS slr_edition_ledger (
@@ -115,8 +115,21 @@ def _build_slr_schema_statements() -> Tuple[str, ...]:
             slr_updated_at TEXT NOT NULL
         )
         """,
+        """
+        CREATE TABLE IF NOT EXISTS slr_household_assignments (
+            slr_subject_id TEXT NOT NULL,
+            slr_domain TEXT NOT NULL,
+            slr_layer TEXT NOT NULL,
+            slr_arm TEXT NOT NULL,
+            slr_config_version INTEGER NOT NULL,
+            slr_source TEXT NOT NULL,
+            slr_assigned_at TEXT NOT NULL,
+            PRIMARY KEY (slr_subject_id, slr_domain)
+        )
+        """,
         "CREATE INDEX IF NOT EXISTS idx_slr_tel_item ON slr_telemetry_feed (plan_id, slr_sampled_at)",
         "CREATE INDEX IF NOT EXISTS idx_slr_rest_item ON slr_restriction_rules (plan_id, slr_is_blocked)",
+        "CREATE INDEX IF NOT EXISTS idx_slr_assign_layer ON slr_household_assignments (slr_layer, slr_domain)",
     )
 
 
@@ -161,6 +174,7 @@ class SolarGridLedger:
             "restrictions": "slr_restriction_rules",
             "telemetry_points": "slr_telemetry_feed",
             "receipts": "slr_issued_receipts",
+            "household_assignments": "slr_household_assignments",
         }
         counts: Dict[str, int] = {}
         for label, tbl_name in table_map.items():
